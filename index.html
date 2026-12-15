@@ -112,6 +112,7 @@
       width:0%;
       background:linear-gradient(90deg, var(--accent-2), var(--accent), var(--accent-4));
       box-shadow:0 0 18px rgba(139,92,246,.7);
+      transition:width .12s linear;
     }
 
     /* nav */
@@ -801,8 +802,8 @@
 
     .reveal{
       opacity:0;
-      transform:translateY(26px);
-      transition:opacity .72s ease, transform .72s ease;
+      transform:translateY(26px) scale(.985);
+      transition:opacity .72s ease, transform .72s cubic-bezier(.2,.7,.2,1);
     }
     .reveal.in{
       opacity:1;
@@ -1019,6 +1020,31 @@ h1,h2,h3,h4,.display{font-family:"Bebas Neue",Impact,sans-serif;font-weight:400;
 }
 @media (max-width:720px){
   .wrap,.nav-inner{width:calc(100% - 28px)}.nav-inner{min-height:52px}.brand{font-size:1.2rem}.hero{padding-top:82px}.hero::before{top:77px;font-size:29vw}.hero-grid{display:flex;flex-direction:column;gap:0;min-height:0}.hero-copy{width:100%;padding:32px 0 38px}.hero h1{font-size:4.5rem}.hero-stage{order:-1;width:100%;min-height:440px}.stage-card{height:430px}.avatar .face img{object-position:50% 28%}.hero-stage::after{top:2px}.marquee{margin-top:0}.section{padding:62px 0}.section-head{display:block}.section-head .eyebrow{display:block;margin-bottom:10px}.about-grid,.edu-grid{border:1px solid var(--stroke)}.about-card{border-right:0;border-bottom:1px solid var(--stroke)}.skills-grid,.certs{grid-template-columns:1fr}.skill-card,.cert{border-right:0;border-bottom:1px solid var(--stroke)}.skill-card:last-child,.cert:last-child{border-bottom:0}.cert:nth-child(4n){border-right:0}.contact-card>div:first-child{border-right:0;border-bottom:1px solid var(--stroke);padding:27px}.contact-card h2{font-size:3.4rem}.nav.open .nav-links{top:52px;left:0;right:0;border-radius:0;background:#0b0b0b;border-color:var(--stroke)}.nav.open .nav-inner{border-radius:0;padding-bottom:0}.cursor{display:none}
+}
+@media (hover:none),(pointer:coarse){
+  .cursor{display:none!important}
+  .project-card,.skill-card,.cert,.link-row{transition:transform .2s ease,border-color .2s ease}
+  .project-card:active,.skill-card:active,.cert:active,.link-row:active{transform:scale(.985);border-color:var(--accent)}
+}
+.hero-stage .avatar .face img{
+  transform:translate3d(var(--portrait-x,0px),var(--portrait-y,0px),0);
+  will-change:transform;
+}
+.hero-stage:hover .avatar .face img,
+.hero-stage.is-touching .avatar .face img{
+  transform:translate3d(var(--portrait-x,0px),var(--portrait-y,0px),0) scale(1.035);
+}
+.hero-stage .avatar .face::after{
+  background:
+    radial-gradient(circle at var(--spot-x,50%) var(--spot-y,40%),rgba(219,31,45,.22),transparent 40%),
+    linear-gradient(0deg,#080808 1%,transparent 33%),
+    linear-gradient(90deg,rgba(219,31,45,.15),transparent 60%);
+  transition:opacity .25s ease;
+}
+.hero-stage.is-touching .avatar .face::after{opacity:1}
+@media (prefers-reduced-motion:reduce){
+  .hero-stage .avatar .face img{transform:none!important;will-change:auto}
+  .hero-stage .avatar .face::after{transition:none}
 }
   </style>
 </head>
@@ -1487,9 +1513,12 @@ h1,h2,h3,h4,.display{font-family:"Bebas Neue",Impact,sans-serif;font-weight:400;
       document.querySelector('.hero-copy')?.style.setProperty('--fade', opacity);
     }, { passive: true });
 
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasFinePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     let rafId = 0;
     const target = { x: 0, y: 0, cx: 0, cy: 0 };
     window.addEventListener('pointermove', e => {
+      if (prefersReduced || !hasFinePointer || e.pointerType !== 'mouse') return;
       target.x = e.clientX;
       target.y = e.clientY;
       if (!rafId) rafId = requestAnimationFrame(tick);
@@ -1508,24 +1537,47 @@ h1,h2,h3,h4,.display{font-family:"Bebas Neue",Impact,sans-serif;font-weight:400;
       rafId = Math.abs(dx) + Math.abs(dy) > 0.5 ? requestAnimationFrame(tick) : 0;
     }
 
-    document.querySelectorAll('a, button, .chip').forEach(el => {
-      el.addEventListener('mouseenter', () => cursor.classList.add('big'));
-      el.addEventListener('mouseleave', () => cursor.classList.remove('big'));
-    });
+    if (!prefersReduced && hasFinePointer) {
+      document.querySelectorAll('a, button, .chip').forEach(el => {
+        el.addEventListener('mouseenter', () => cursor.classList.add('big'));
+        el.addEventListener('mouseleave', () => cursor.classList.remove('big'));
+      });
+    }
 
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!prefersReduced) {
-      document.addEventListener('mousemove', (e) => {
-        const x = (e.clientX / window.innerWidth - 0.5) * 14;
-        const y = (e.clientY / window.innerHeight - 0.5) * 14;
-        const stage = document.querySelector('.hero-stage');
-        const orb = document.querySelector('.orb');
-        const card = document.querySelector('.stage-card');
-        if (stage && orb && card) {
-          orb.style.transform = `translate3d(${x * -0.6}px, ${y * -0.6}px, 0)`;
-          card.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        }
-      }, { passive: true });
+      const stage = document.querySelector('.hero-stage');
+      if (stage) {
+        let touchTimer;
+        const movePortrait = event => {
+          const bounds = stage.getBoundingClientRect();
+          const x = Math.max(-1, Math.min(1, (event.clientX - bounds.left) / bounds.width * 2 - 1));
+          const y = Math.max(-1, Math.min(1, (event.clientY - bounds.top) / bounds.height * 2 - 1));
+          stage.style.setProperty('--portrait-x', `${x * 8}px`);
+          stage.style.setProperty('--portrait-y', `${y * 8}px`);
+          stage.style.setProperty('--spot-x', `${(x + 1) * 50}%`);
+          stage.style.setProperty('--spot-y', `${(y + 1) * 50}%`);
+        };
+        const resetPortrait = () => {
+          stage.style.setProperty('--portrait-x', '0px');
+          stage.style.setProperty('--portrait-y', '0px');
+          stage.style.setProperty('--spot-x', '50%');
+          stage.style.setProperty('--spot-y', '40%');
+          window.clearTimeout(touchTimer);
+          touchTimer = window.setTimeout(() => stage.classList.remove('is-touching'), 220);
+        };
+
+        stage.addEventListener('pointermove', movePortrait, { passive: true });
+        stage.addEventListener('pointerdown', event => {
+          movePortrait(event);
+          window.clearTimeout(touchTimer);
+          stage.classList.add('is-touching');
+        }, { passive: true });
+        stage.addEventListener('pointerup', resetPortrait, { passive: true });
+        stage.addEventListener('pointercancel', resetPortrait, { passive: true });
+        stage.addEventListener('pointerleave', event => {
+          if (event.pointerType === 'mouse') resetPortrait();
+        }, { passive: true });
+      }
     }
   </script>
 </body>
